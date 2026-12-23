@@ -103,25 +103,27 @@ function migrationApp() {
                             this.statsSummary = `MESSAGGI: ${current} / ${total}`;
                         }
 
-                        if (data.content.includes('Exiting with return value') || data.content.includes('Removing pidfile')) {
-                            clearInterval(this.pollInterval);
-                            this.migrating = false;
-                            this.statusText = 'COMPLETATO';
-                            this.currentFolder = 'Sincronizzazione Terminata! ✅';
-                            this.progressPercent = 100;
-                            this.parseFinalStats(data.content);
-                            localStorage.removeItem('active_job_id');
-                            Swal.fire('Fatto!', 'Migrazione completata.', 'success');
+                        const exit = data.content.match(/Exiting with return value (\d+)\b/);
+                        const authFailed = data.content.includes('failed login') || data.content.includes('AUTHENTICATION_FAILURE');
+                        if (!exit && !authFailed) return;
+
+                        clearInterval(this.pollInterval);
+                        this.migrating = false;
+                        localStorage.removeItem('active_job_id');
+
+                        if (authFailed || exit[1] !== '0') {
+                            if (/Messages transferred\s+:/.test(data.content)) this.parseFinalStats(data.content);
+                            this.statusText = 'ERRORE';
+                            this.currentFolder = authFailed ? 'Fallimento autenticazione ❌' : 'Migrazione fallita ❌';
+                            Swal.fire('Errore', authFailed ? 'Autenticazione fallita.' : 'Migrazione fallita. Codice imapsync: ' + exit[1], 'error');
+                            return;
                         }
 
-                        if (data.content.includes('failed login') || data.content.includes('AUTHENTICATION_FAILURE')) {
-                            clearInterval(this.pollInterval);
-                            this.migrating = false;
-                            this.statusText = 'ERRORE';
-                            this.currentFolder = 'Fallimento autenticazione ❌';
-                            localStorage.removeItem('active_job_id');
-                            Swal.fire('Errore', 'Autenticazione fallita.', 'error');
-                        }
+                        this.statusText = 'COMPLETATO';
+                        this.currentFolder = 'Sincronizzazione Terminata! ✅';
+                        this.progressPercent = 100;
+                        this.parseFinalStats(data.content);
+                        Swal.fire('Fatto!', 'Migrazione completata.', 'success');
                     }
                 } catch (e) { console.error(e); }
             }, 2000);
